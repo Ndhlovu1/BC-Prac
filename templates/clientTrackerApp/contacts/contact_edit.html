@@ -4,14 +4,12 @@
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-md-8 col-lg-6">
-  
+
     <div class="card shadow-1 border-0 rounded-3">
       <div class="card-header card-header-clean">
         <h4 class="mb-0 fw-bold">
           <i class="fas fa-pen text-ct me-2"></i> Edit Contact
-          <small class="text-muted fw-normal">
-            for {{ client.name }}
-          </small>
+          <small class="text-muted fw-normal">{{ contact.first_name }} {{ contact.surname }}</small>
         </h4>
       </div>
 
@@ -23,28 +21,36 @@
             <div class="alert alert-danger shadow-1">{{ form.non_field_errors }}</div>
           {% endif %}
 
-          <!-- Client -->
+          <!-- Clients (optional, many) -->
           <div class="mb-4">
-            <label for="{{ form.client.id_for_label }}" class="form-label fw-medium">
-              Client <span class="text-danger">*</span>
+            <label class="form-label fw-medium">
+              Clients <span class="text-muted fw-normal small">(optional, select none, one or many)</span>
             </label>
-            <select id="{{ form.client.id_for_label }}" name="{{ form.client.name }}"
-                    class="form-select {% if form.client.errors %}is-invalid{% endif %}" required>
-              <option value="" disabled>Select a client…</option>
-              {% for opt in form.client.field.queryset %}
-                <option value="{{ opt.pk }}"
-                  {% if form.client.value|stringformat:"s" == opt.pk|stringformat:"s" %}selected{% endif %}>
-                  {{ opt.name }} ({{ opt.code }})
-                </option>
+
+            <input type="text" id="clientFilter" class="form-control form-control-sm mb-2"
+                   placeholder="Filter clients…" autocomplete="off">
+
+            <div class="border rounded-3 p-2 {% if form.clients.errors %}border-danger{% endif %}"
+                 style="max-height:220px; overflow-y:auto;" id="clientOptions">
+              {% for opt in form.clients %}
+                <div class="form-check client-option py-1">
+                  <input class="form-check-input"
+                         type="checkbox"
+                         name="{{ form.clients.html_name }}"
+                         id="{{ opt.data.attrs.id }}"
+                         value="{{ opt.data.value }}"
+                         {% if opt.data.selected %}checked{% endif %}>
+                  <label class="form-check-label" for="{{ opt.data.attrs.id }}">{{ opt.choice_label }}</label>
+                </div>
+              {% empty %}
+                <p class="text-muted small mb-0 p-2">No active clients available.</p>
               {% endfor %}
-            </select>
-            {% if form.client.errors %}
-              <div class="invalid-feedback d-block">{{ form.client.errors|striptags }}</div>
-            {% endif %}
-            <div class="form-text">
-              Changing this moves the contact to a different client.
-              
             </div>
+
+            {% if form.clients.errors %}
+              <div class="invalid-feedback d-block">{{ form.clients.errors|striptags }}</div>
+            {% endif %}
+            <div class="form-text">Untick a client to unlink this contact from it.</div>
           </div>
 
           <div class="row">
@@ -78,7 +84,7 @@
           </div>
 
           <div class="d-flex justify-content-end gap-2">
-            <a class="btn btn-outline-secondary btn-rounded" href="{% url 'client-detail' client.pk %}">Cancel</a>
+            <a class="btn btn-outline-secondary btn-rounded" href="{% url 'client-list' %}?type=contacts">Cancel</a>
             <button class="btn btn-ct btn-rounded shadow-1" type="submit">
               <i class="fas fa-save me-1"></i> Update Contact
             </button>
@@ -93,7 +99,18 @@
 {% block extra_js %}
 <script>
   document.querySelectorAll('.form-outline').forEach((el) => { new mdb.Input(el).init(); });
+
+  const clientFilter = document.getElementById('clientFilter');
+  if (clientFilter) {
+    clientFilter.addEventListener('input', function () {
+      const term = this.value.toLowerCase();
+      document.querySelectorAll('#clientOptions .client-option').forEach(el => {
+        el.style.display = el.textContent.toLowerCase().includes(term) ? '' : 'none';
+      });
+    });
+  }
 </script>
 {% endblock %}
+
 
 

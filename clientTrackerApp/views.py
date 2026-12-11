@@ -15,6 +15,8 @@ from django.db import transaction
 from .pdf import render_pdf
 from django.http import HttpResponse
 from django.db.models.functions import Concat
+from django.urls import reverse
+
 
 # Restrict selected views to authenticated users who are active staff members.
 staff_required = user_passes_test(
@@ -27,13 +29,13 @@ def client_list(request):
     if entity not in ("clients", "contacts"):
         entity = "clients"
 
-    if entity == "contacts":
+    if entity == "contacts": 
         qs = (
             Contact.objects
-            .select_related("client")
+            #.select_related("client")
             # Number of linked ACTIVE clients (0 or 1 with the current FK).
             .annotate(
-                linked_clients=Count("client", filter=Q(client__is_delinked=False)),
+                linked_clients=Count("clients", filter=Q(clients__is_delinked=False), distinct=True),
                 full_name_fs=Concat("first_name", Value(" "), "surname"),
                 full_name_sf=Concat("surname", Value(" "), "first_name"),
             )
@@ -107,24 +109,20 @@ def client_create(request):
 @login_required
 @staff_required
 def contact_create(request, client_pk=None):
-    # Preselect a client when a client-specific URL is used.
     client = get_object_or_404(Client, pk=client_pk) if client_pk else None
 
     if request.method == "POST":
-        # Pass the client context into the form for validation and saving.
         form = ContactForm(request.POST, client=client)
         if form.is_valid():
             contact = form.save()
             messages.success(request, "Contact added.")
 
-            # A contact may remain unassociated during the delink workflow,
-            # so use the saved contact's client relation before redirecting.
-            if contact.client_id:
-                return redirect("client-detail", pk=contact.client_id)
+            if client:
+                return redirect("client-detail", pk=client.pk)
+            if contact.clients.exists():
+                return redirect(f"{reverse('client-list')}?type=contacts")
             return redirect("delinked-contacts")
-
     else:
-        # Render an empty contact form with the optional client context.
         form = ContactForm(client=client)
 
     return render(
@@ -133,29 +131,25 @@ def contact_create(request, client_pk=None):
         {"form": form, "client": client},
     )
 
-
 # Require login and staff status before allowing contact updates.
 @login_required
 @staff_required
 def contact_edit(request, pk):
-    # Fetch the contact together with its client to avoid extra database lookups.
-    contact = get_object_or_404(Contact.objects.select_related("client"), pk=pk)
+    contact = get_object_or_404(Contact, pk=pk)
 
     if request.method == "POST":
-        # Bind the submitted values to this contact and save valid changes.
         form = ContactForm(request.POST, instance=contact)
         if form.is_valid():
             form.save()
             messages.success(request, "Contact updated.")
-            return redirect("client-detail", pk=contact.client_id)
+            return redirect(f"{reverse('client-list')}?type=contacts")
     else:
-        # Prepopulate the form with the contact's existing values.
         form = ContactForm(instance=contact)
 
     return render(
         request,
         "clientTrackerApp/contacts/contact_edit.html",
-        {"form": form, "contact": contact, "client": contact.client},
+        {"form": form, "contact": contact},
     )
 
 

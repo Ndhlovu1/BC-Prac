@@ -1,6 +1,7 @@
 from django import forms
 from .models import Client, Contact
 from django.contrib.auth.forms import AuthenticationForm
+from django.db.models import Q
 
 
 class ClientForm(forms.ModelForm):
@@ -14,11 +15,16 @@ class ClientForm(forms.ModelForm):
 
 
 class ContactForm(forms.ModelForm):
+    clients = forms.ModelMultipleChoiceField(
+        queryset=Client.objects.filter(is_delinked=False).order_by("name"),
+        required=False,                       # optional: none, one or many
+        widget=forms.CheckboxSelectMultiple,
+    )
+
     class Meta:
         model = Contact
-        fields = ["client", "first_name", "surname", "email"]
+        fields = ["clients", "first_name", "surname", "email"]
         widgets = {
-            "client": forms.Select(attrs={"class": "form-select"}),
             "first_name": forms.TextInput(attrs={"class": "form-control"}),
             "surname": forms.TextInput(attrs={"class": "form-control"}),
             "email": forms.EmailInput(attrs={"class": "form-control"}),
@@ -27,23 +33,32 @@ class ContactForm(forms.ModelForm):
     def __init__(self, *args, client=None, **kwargs):
         super().__init__(*args, **kwargs)
         self._fixed_client = client
-
         if client is not None:
-            # Client is pre-bound from the URL — hide the dropdown
-            self.fields.pop("client", None)
-        else:
-            # Standalone create form: model's blank=True makes the field
-            # optional. Force it required + drop the empty option.
-            self.fields["client"].required = True
-            self.fields["client"].empty_label = None
+            self.fields.pop("clients", None)
+        elif self.instance.pk:
+            # Keep already-linked clients selectable, even if archived
+            self.fields["clients"].queryset = (
+                Client.objects
+                .filter(Q(is_delinked=False) | Q(contacts=self.instance))
+                .distinct()
+                .order_by("name")
+            )
 
     def save(self, commit=True):
-        obj = super().save(commit=False)
+        contact = super().save(commit=commit)
         if self._fixed_client is not None:
-            obj.client = self._fixed_client
-        if commit:
-            obj.save()
-        return obj
+            if commit:
+                contact.clients.add(self._fixed_client)
+            else:
+                original_save_m2m = self.save_m2m
+
+                def save_m2m():
+                    original_save_m2m()
+                    contact.clients.add(self._fixed_client)
+
+                self.save_m2m = save_m2m
+        return contact
+
 
 class StaffLoginForm(AuthenticationForm):
     """

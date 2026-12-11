@@ -122,12 +122,12 @@ class Client(models.Model):
 
 # Model for a contact associated with a client.
 class Contact(models.Model):
-    client = models.ForeignKey(Client,on_delete=models.SET_NULL, null=True,blank=True, related_name="contacts",)
+    clients    = models.ManyToManyField(Client, blank=True, related_name="contacts")
     first_name = models.CharField(max_length=100)
     surname    = models.CharField(max_length=100)
     email      = models.EmailField(unique=True, validators=[EmailValidator()])
     created_at = models.DateTimeField(auto_now_add=True)
-    history = HistoricalRecords()  
+    history    = HistoricalRecords()   
 
     class Meta:
         ordering = ["surname", "first_name"]
@@ -137,8 +137,8 @@ class Contact(models.Model):
 
     @property
     def is_delinked(self) -> bool:
-        return self.client_id is None
-    
+        # No active client linked
+        return not self.clients.filter(is_delinked=False).exists()
 
 
 
