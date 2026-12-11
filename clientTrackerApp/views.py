@@ -1,11 +1,10 @@
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib import messages
-from django.db.models import Count
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
 from .forms import *
 from .models import Client, Contact
-from django.db.models import Q
+from django.db.models import Count, Q, Value
 from django.template.loader import render_to_string
 from django.http import JsonResponse
 from django.contrib.auth import login as auth_login, logout as auth_logout
@@ -15,6 +14,7 @@ from django.utils import timezone
 from django.db import transaction
 from .pdf import render_pdf
 from django.http import HttpResponse
+from django.db.models.functions import Concat
 
 # Restrict selected views to authenticated users who are active staff members.
 staff_required = user_passes_test(
@@ -22,34 +22,56 @@ staff_required = user_passes_test(
 
 @login_required
 def client_list(request):
-    # Read and trim the optional search term from the query string.
     q = request.GET.get("q", "").strip()
+    entity = request.GET.get("type", "clients")
+    if entity not in ("clients", "contacts"):
+        entity = "clients"
 
-    # List only active clients and calculate how many contacts belong to each.
-    qs = (
-        Client.objects
-        .filter(is_delinked=False)          # ← exclude archived
-        .annotate(contact_count=Count("contacts"))
-        .order_by("name")
-    )
-
-    # Match the search term against either the client name or code.
-    if q:
-        qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q))
-
-    # Split the filtered results into pages of ten clients.
-    page_obj = Paginator(qs, 10).get_page(request.GET.get("page"))
-    context = {"clients": page_obj, "page_obj": page_obj, "q": q}
-
-    # AJAX requests receive rendered table HTML and the total result count.
-    if request.headers.get("x-requested-with") == "XMLHttpRequest":
-        html = render_to_string(
-            "clientTrackerApp/clients/_client_results.html",
-            context, request=request,
+    if entity == "contacts":
+        qs = (
+            Contact.objects
+            .select_related("client")
+            # Number of linked ACTIVE clients (0 or 1 with the current FK).
+            .annotate(
+                linked_clients=Count("client", filter=Q(client__is_delinked=False)),
+                full_name_fs=Concat("first_name", Value(" "), "surname"),
+                full_name_sf=Concat("surname", Value(" "), "first_name"),
+            )
+            .order_by("surname", "first_name")
         )
+        if q:
+            qs = qs.filter(
+                Q(first_name__icontains=q)
+                | Q(surname__icontains=q)
+                | Q(email__icontains=q)
+                | Q(full_name_fs__icontains=q)
+                | Q(full_name_sf__icontains=q)
+            )
+        partial = "clientTrackerApp/clients/_contact_results.html"
+    else:
+        qs = (
+            Client.objects
+            .filter(is_delinked=False)
+            .annotate(contact_count=Count("contacts"))
+            .order_by("name")
+        )
+        if q:
+            qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q))
+        partial = "clientTrackerApp/clients/_client_results.html"
+
+    page_obj = Paginator(qs, 10).get_page(request.GET.get("page"))
+    context = {
+        "clients": page_obj,    # used by _client_results.html
+        "contacts": page_obj,   # used by _contact_results.html
+        "page_obj": page_obj,
+        "q": q,
+        "entity": entity,
+    }
+
+    if request.headers.get("x-requested-with") == "XMLHttpRequest":
+        html = render_to_string(partial, context, request=request)
         return JsonResponse({"html": html, "count": page_obj.paginator.count})
 
-    # Normal requests render the complete client list page.
     return render(request, "clientTrackerApp/client_list.html", context)
 
 # Require login and staff status before displaying a client's details.
