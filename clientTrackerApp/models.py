@@ -19,8 +19,9 @@ from simple_history.models import HistoricalRecords
 def _initials(name: str) -> str:
     """
     Returns 3 alphabetic characters derived from `name`.
-    - Take first letters of each word (up to 3 words), pad with letters from name,
-      then with random letters if needed.
+    - Take first letters of each word (up to 3 words).
+    - Pad with unused letters from the name.
+    - If still fewer than 3 characters, use sequential A-Z letters.
     """
     cleaned = "".join(ch for ch in name if ch.isalnum() or ch.isspace()).strip()
     words = cleaned.split()
@@ -39,8 +40,12 @@ def _initials(name: str) -> str:
             if len(letters) == 3:
                 break
 
-    while len(letters) < 3:
-        letters += random.choice(string.ascii_uppercase)
+    # Sequential alphabetical fallback instead of random letters
+    for ch in string.ascii_uppercase:
+        if len(letters) == 3:
+            break
+        if ch not in letters:
+            letters += ch
 
     return letters[:3].upper()
 
