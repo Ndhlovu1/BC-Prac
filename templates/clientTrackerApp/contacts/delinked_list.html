@@ -59,10 +59,10 @@
               {{ contact.created_at|date:"Y-m-d" }}
             </td>
             <td class="text-end pe-4">
-              <a class="btn btn-sm btn-outline-ct btn-rounded"
+              {% comment %} <a class="btn btn-sm btn-outline-ct btn-rounded"
                  href="{% url 'contact-edit' contact.pk %}" title="Edit">
                 <i class="fas fa-pen"></i>
-              </a>
+              </a> {% endcomment %}
               <a class="btn btn-sm btn-ct btn-rounded shadow-1"
                  href="{% url 'contact-relink' contact.pk %}" title="Relink to a client">
                 <i class="fas fa-link me-1"></i> Relink
